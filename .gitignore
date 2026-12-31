@@ -1,0 +1,48 @@
+﻿# Secrets and environment files
+.env
+.env.*
+!.env.example
+
+# Local database files and runtime data
+/data/
+*.db
+*.db-shm
+*.db-wal
+
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+
+# Generated backend JavaScript and declarations
+/src/**/*.js
+/src/**/*.js.map
+/src/**/*.d.ts
+/src/**/*.d.ts.map
+/*.js
+/*.js.map
+/*.d.ts
+/*.d.ts.map
+
+# Logs, backups and temporary files
+*.log
+errors.txt
+*.bak
+*.backup
+*.tmp
+*.tsbuildinfo
+
+# Editor and operating-system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local backups and operational utilities
+/backups/
+/*.cjs
+/*.ts
+
+# All local backup files
+*.bak
+*.backup

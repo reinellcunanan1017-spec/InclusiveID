@@ -1,0 +1,26 @@
+﻿:root {
+  color-scheme: light;
+}
+
+html {
+  min-width: 320px;
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 3px solid #79a88a;
+  outline-offset: 3px;
+}
+
+::selection {
+  background: #d7e9da;
+  color: #193d30;
+}
