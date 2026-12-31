@@ -132,6 +132,31 @@ npm run dev
 
 Vite will display the frontend development URL in the terminal.
 
+## System Architecture
+
+The following diagram illustrates the conceptual architecture of InclusiveID.
+
+```mermaid
+flowchart TB
+    U["Users and MSME Owners"]
+    A["React + TypeScript + Vite"]
+    C["REST API"]
+    D["Node.js + Express + TypeScript"]
+    E["Authentication and Account Workflows"]
+    F["Identity and Business Records"]
+    G["Ownership Claims and Manual Review"]
+    H[("SQLite Database")]
+
+    U --> A
+    A --> C
+    C --> D
+    D --> E
+    D --> F
+    D --> G
+    E --> H
+    F --> H
+    G --> H
+
 ## Important Prototype Limitations
 
 InclusiveID is an early-stage development prototype. It is not presented as production-ready identity infrastructure.
