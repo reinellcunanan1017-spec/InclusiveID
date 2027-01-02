@@ -8,6 +8,7 @@ import ownershipRoutes from "./routes/ownership.routes.js";
 import { authenticate } from "./middleware/auth.middleware.js";
 import helmet from "helmet";
 import msmeRoutes from "./routes/msme.routes.js";
+import queueRoutes from "./routes/queue.routes.js";
 
 
 const app = express();
@@ -56,6 +57,9 @@ app.use("/api/ownership", ownershipRoutes);
 
 // MSME registration
 app.use("/api/msme", msmeRoutes);
+
+// Services, hours and queue
+app.use("/api/queue", queueRoutes);
 
 app.listen(PORT, () => {
   console.log(`Identity and Trust API running on port ${PORT}`);

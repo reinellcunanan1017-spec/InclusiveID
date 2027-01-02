@@ -401,7 +401,7 @@ function App() {
     setError('')
     setAuthNotice('')
 
-    if (!pendingAccountId || !/^\\d{6}$/.test(verificationOtp)) {
+    if (!pendingAccountId || !/^\d{6}$/.test(verificationOtp)) {
       setError('Enter the six-digit verification code.')
       return
     }
