@@ -77,6 +77,33 @@ type OwnerDashboardResponse = {
   error?: string
 }
 
+type ReviewerClaim = {
+  ownership_id: string
+  identity_id: string
+  status: string
+  claim_method: string
+  created_at: string
+  display_name: string
+  entity_type: string
+  verification_status: string
+  visibility: string
+  occupation: string | null
+  service_area: string | null
+  business_name: string | null
+  business_activity: string | null
+  business_type: string | null
+  business_size: string | null
+  business_location: string | null
+  registration_language: string | null
+}
+
+type ReviewerQueueResponse = {
+  success?: boolean
+  count?: number
+  data?: ReviewerClaim[]
+  error?: string
+}
+
 type ApiResponse = {
   success?: boolean
   accountCreated?: boolean
@@ -248,6 +275,12 @@ function App() {
   const [dashboardOpen, setDashboardOpen] = useState(false)
   const [ownerBusinesses, setOwnerBusinesses] = useState<OwnerBusiness[]>([])
   const [dashboardLoading, setDashboardLoading] = useState(false)
+  const [reviewerDashboardOpen, setReviewerDashboardOpen] = useState(false)
+  const [reviewerClaims, setReviewerClaims] = useState<ReviewerClaim[]>([])
+  const [reviewerLoading, setReviewerLoading] = useState(false)
+  const [reviewReasons, setReviewReasons] = useState<Record<string, string>>({})
+  const [reviewActionLoading, setReviewActionLoading] = useState<string | null>(null)
+
 
   const [accountMode, setAccountMode] = useState<AccountMode>('login')
   const [signupEmail, setSignupEmail] = useState('')
@@ -553,6 +586,11 @@ function App() {
       setToken(activeToken)
       setAccountEmail(loginData.account?.email || identifier.trim())
       setPassword('')
+      setReviewerDashboardOpen(false)
+      setReviewerClaims([])
+      setReviewerLoading(false)
+      setReviewReasons({})
+      setReviewActionLoading(null)
       setReturningOwnerLogin(false)
 
       await loadOwnerDashboard(activeToken)
@@ -604,6 +642,102 @@ function App() {
       setDashboardLoading(false)
     }
   }
+  async function loadReviewerQueue(accessToken = token) {
+    if (!accessToken) {
+      setError('Please sign in before opening the reviewer dashboard.')
+      return
+    }
+
+    setReviewerLoading(true)
+    setError('')
+
+    try {
+      const response = await fetch('/api/ownership/review-queue', {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${accessToken}`
+        }
+      })
+
+      const data: ReviewerQueueResponse = await response
+        .json()
+        .catch(() => ({} as ReviewerQueueResponse))
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || 'Unable to load the reviewer queue.')
+      }
+
+      setReviewerClaims(data.data || [])
+      setReviewerDashboardOpen(true)
+      setDashboardOpen(false)
+      setRegistrationResult(null)
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to load the reviewer queue.'
+      )
+    } finally {
+      setReviewerLoading(false)
+    }
+  }
+
+  async function submitOwnershipDecision(
+    ownershipId: string,
+    decision: 'approve' | 'reject'
+  ) {
+    const reason = (reviewReasons[ownershipId] || '').trim()
+
+    if (!reason) {
+      setError('Please provide a review reason before submitting a decision.')
+      return
+    }
+
+    if (!token) {
+      setError('Your session is missing. Please sign in again.')
+      return
+    }
+
+    setReviewActionLoading(ownershipId)
+    setError('')
+
+    try {
+      const response = await fetch(`/api/ownership/${ownershipId}/review`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ decision, reason })
+      })
+
+      const data: ApiResponse = await response
+        .json()
+        .catch(() => ({} as ApiResponse))
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || 'Unable to submit the review decision.')
+      }
+
+      setReviewReasons(previous => {
+        const updated = { ...previous }
+        delete updated[ownershipId]
+        return updated
+      })
+
+      await loadReviewerQueue(token)
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to submit the review decision.'
+      )
+    } finally {
+      setReviewActionLoading(null)
+    }
+  }
+
   async function handleLogout() {
     setError('')
 
@@ -630,6 +764,11 @@ function App() {
       setDashboardOpen(false)
       setOwnerBusinesses([])
       setDashboardLoading(false)
+      setReviewerDashboardOpen(false)
+      setReviewerClaims([])
+      setReviewerLoading(false)
+      setReviewReasons({})
+      setReviewActionLoading(null)
       setReturningOwnerLogin(false)
       setReviewing(false)
       setRegistrationResult(null)
@@ -907,7 +1046,103 @@ function App() {
                   </button>
                 </form>
               </>
+                        ) : reviewerDashboardOpen ? (
+              <div className="review-screen">
+                <div className="card-heading">
+                  <div>
+                    <span className="section-number">REVIEWER</span>
+                    <h2>Ownership review queue</h2>
+                    <p>Review pending ownership claims. Decisions and reasons are recorded in the audit history.</p>
+                  </div>
+                </div>
+
+                <div className="status-note">
+                  <strong>Pending claims</strong>
+                  <span>{reviewerClaims.length} claim(s)</span>
+                </div>
+
+                {reviewerLoading && reviewerClaims.length === 0 ? (
+                  <p className="review-notice">Loading reviewer queue...</p>
+                ) : reviewerClaims.length === 0 ? (
+                  <p className="review-notice">There are no pending ownership claims to review.</p>
+                ) : (
+                  reviewerClaims.map(claim => (
+                    <div className="review-details" key={claim.ownership_id}>
+                      <div className="review-row"><span>Business</span><strong>{claim.business_name || claim.display_name || 'Unnamed business'}</strong></div>
+                      <div className="review-row"><span>Business activity</span><strong>{claim.business_activity || 'Not provided'}</strong></div>
+                      <div className="review-row"><span>Business type</span><strong>{claim.business_type || 'Not provided'}</strong></div>
+                      <div className="review-row"><span>Business size (self-declared)</span><strong>{claim.business_size || 'Not provided'}</strong></div>
+                      <div className="review-row"><span>Business location</span><strong>{claim.business_location || 'Not provided'}</strong></div>
+                      <div className="review-row"><span>Occupation</span><strong>{claim.occupation || 'Not provided'}</strong></div>
+                      <div className="review-row"><span>Service area</span><strong>{claim.service_area || 'Not provided'}</strong></div>
+                      <div className="review-row"><span>Information status</span><strong>{claim.verification_status || 'Not available'}</strong></div>
+                      <div className="review-row"><span>Claim submitted</span><strong>{new Date(claim.created_at).toLocaleString()}</strong></div>
+
+                      <div className="field-group">
+                        <label htmlFor={`review-reason-${claim.ownership_id}`}>Review reason (required)</label>
+                        <textarea
+                          id={`review-reason-${claim.ownership_id}`}
+                          value={reviewReasons[claim.ownership_id] || ''}
+                          onChange={event => setReviewReasons(previous => ({
+                            ...previous,
+                            [claim.ownership_id]: event.target.value
+                          }))}
+                          maxLength={1000}
+                          rows={3}
+                          placeholder="Explain the basis for your decision."
+                        />
+                      </div>
+
+                      <div className="field-row">
+                        <button
+                          className="primary-button"
+                          type="button"
+                          disabled={!((reviewReasons[claim.ownership_id] || '').trim()) || reviewActionLoading === claim.ownership_id}
+                          onClick={() => void submitOwnershipDecision(claim.ownership_id, 'approve')}
+                        >
+                          {reviewActionLoading === claim.ownership_id ? 'Submitting...' : 'Approve claim'}
+                        </button>
+                        <button
+                          className="secondary-button"
+                          type="button"
+                          disabled={!((reviewReasons[claim.ownership_id] || '').trim()) || reviewActionLoading === claim.ownership_id}
+                          onClick={() => void submitOwnershipDecision(claim.ownership_id, 'reject')}
+                        >
+                          Reject claim
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+
+                {error && <p className="error-message" role="alert">{error}</p>}
+
+                <button
+                  className="secondary-button"
+                  type="button"
+                  disabled={reviewerLoading}
+                  onClick={() => void loadReviewerQueue()}
+                >
+                  Refresh queue
+                </button>
+
+                <button
+                  className="secondary-button"
+                  type="button"
+                  onClick={() => {
+                    setReviewerDashboardOpen(false);
+                    void loadOwnerDashboard();
+                  }}
+                >
+                  Back to my dashboard
+                </button>
+
+                <button className="secondary-button" type="button" onClick={handleLogout}>
+                  {t.logout}
+                </button>
+              </div>
             ) : dashboardOpen ? (
+
               <div className="review-screen">
                 <div className="card-heading">
                   <div>
@@ -976,7 +1211,15 @@ function App() {
 
                 {error && <p className="error-message" role="alert">{error}</p>}
 
-                <button
+                                <button
+                  className="primary-button"
+                  type="button"
+                  onClick={() => void loadReviewerQueue()}
+                  disabled={reviewerLoading}
+                >
+                  {reviewerLoading ? 'Loading reviewer queue...' : 'Open reviewer dashboard'}
+                </button>
+<button
                   className="secondary-button"
                   type="button"
                   onClick={() => setDashboardOpen(false)}

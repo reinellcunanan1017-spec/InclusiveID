@@ -1,4 +1,4 @@
-
+﻿
 import { requireReviewer } from "../middleware/role.middleware.js";
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
@@ -144,6 +144,62 @@ router.get("/mine", authenticate, (req, res) => {
   }
 });
 
+// REVIEWER QUEUE - PENDING OWNERSHIP CLAIMS
+router.get("/review-queue", authenticate, requireReviewer, (req, res) => {
+  const reviewerId = res.locals.accountId;
+
+  if (typeof reviewerId !== "string") {
+    return res.status(401).json({
+      success: false,
+      error: "Authentication required."
+    });
+  }
+
+  try {
+    const claims = db.prepare(`
+      SELECT
+        o.id AS ownership_id,
+        o.identity_id,
+        o.status,
+        o.claim_method,
+        o.created_at,
+        i.display_name,
+        i.entity_type,
+        i.verification_status,
+        i.visibility,
+        i.occupation,
+        i.service_area,
+        b.business_name,
+        b.business_activity,
+        b.business_type,
+        b.business_size,
+        b.business_location,
+        b.registration_language
+      FROM identity_ownership o
+      JOIN identities i
+        ON i.id = o.identity_id
+      LEFT JOIN business_profiles b
+        ON b.identity_id = i.id
+      WHERE o.status = 'pending'
+        AND o.account_id <> ?
+      ORDER BY o.created_at ASC
+    `).all(reviewerId);
+
+    return res.json({
+      success: true,
+      count: claims.length,
+      data: claims
+    });
+
+  } catch (error) {
+    console.error("Ownership review queue error:", error);
+
+    return res.status(500).json({
+      success: false,
+      error: "Unable to retrieve ownership review queue."
+    });
+  }
+});
 // VIEW THE HISTORY OF YOUR OWN OWNERSHIP CLAIM
 router.get("/:id/history", authenticate, (req, res) => {
   const accountId = res.locals.accountId;
@@ -454,3 +510,4 @@ router.post(
   }
 );
 export default router;
+
