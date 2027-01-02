@@ -9,6 +9,7 @@ import { authenticate } from "./middleware/auth.middleware.js";
 import helmet from "helmet";
 import msmeRoutes from "./routes/msme.routes.js";
 import queueRoutes from "./routes/queue.routes.js";
+import businessRoutes from "./routes/business.routes.js";
 import chatRoutes from "./routes/chat.routes.js";
 import messengerRoutes, { startMessengerAlerts } from "./routes/messenger.routes.js";
 
@@ -65,6 +66,9 @@ app.use("/api/msme", msmeRoutes);
 
 // Services, hours and queue
 app.use("/api/queue", queueRoutes);
+
+// Businesses, staff and bookings
+app.use("/api/business", businessRoutes);
 
 // Local test chat
 if (process.env.NODE_ENV === "development") {

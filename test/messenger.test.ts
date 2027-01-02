@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { QUEUE_SCHEMA } from "../src/data/queue-schema.ts";
+import { BUSINESS_SCHEMA } from "../src/data/business-schema.ts";
 import { addService, setHours } from "../src/services/queue.ts";
 import { validSignature, handleMessages, sendPendingAlerts } from "../src/services/messenger.ts";
 
@@ -20,6 +21,7 @@ test("a Messenger chat books a number, once, and gets the alert", async () => {
   const db = new DatabaseSync(":memory:");
   db.exec("CREATE TABLE identities (id TEXT PRIMARY KEY); INSERT INTO identities VALUES ('c');");
   db.exec(QUEUE_SCHEMA);
+  db.exec(BUSINESS_SCHEMA);
   setHours(db, "c", [{ weekday: 1, opens: "08:00", closes: "17:00" }]);
   addService(db, "c", { name: "Check-up", durationMinutes: 15 });
   const sent: string[] = [];

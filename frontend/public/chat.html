@@ -18,18 +18,12 @@
 </style>
 </head>
 <body>
-<h2>Demo Clinic</h2>
+<h2>Book with a business</h2>
 <div id="log" aria-live="polite"></div>
 <form id="form">
   <input id="text" autocomplete="off" placeholder="Type a reply" aria-label="Message">
   <button>Send</button>
 </form>
-<fieldset>
-  <legend>Secretary (testing only)</legend>
-  <button type="button" data-action="next">Next</button>
-  <button type="button" data-action="absent">Absent</button>
-  <span id="staff"></span>
-</fieldset>
 <script>
   // A new tab is a new patient.
   let id = sessionStorage.getItem('chatId')
@@ -67,11 +61,6 @@
     show(text, 'me')
     send(text)
   })
-
-  document.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', async () => {
-    const res = await fetch('/api/chat/staff/' + button.dataset.action, { method: 'POST' })
-    document.getElementById('staff').textContent = (await res.json()).message
-  }))
 
   setInterval(async () => {
     try {

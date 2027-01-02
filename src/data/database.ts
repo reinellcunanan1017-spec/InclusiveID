@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { QUEUE_SCHEMA } from "./queue-schema.js";
+import { BUSINESS_SCHEMA } from "./business-schema.js";
 import { migrateStatusConstraints } from "./status-migration.js";
 
 // Store database in the project root.
@@ -541,6 +542,7 @@ try {
 }
 migrateStatusConstraints(db);
 db.exec(QUEUE_SCHEMA);
+db.exec(BUSINESS_SCHEMA);
 
 console.log("SQLite database initialized:", databasePath);
 

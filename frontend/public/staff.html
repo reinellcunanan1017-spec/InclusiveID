@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Queue staff screen</title>
+<title>Business portal</title>
 <style>
   body { font-family: system-ui, sans-serif; max-width: 640px; margin: 0 auto; padding: 16px; background: #f4f6f5; color: #17211c; }
   section, form { background: #fff; border-radius: 12px; padding: 12px; margin-bottom: 12px; }
@@ -19,7 +19,7 @@
 </style>
 </head>
 <body>
-<h2>Staff screen</h2>
+<h2>Business portal</h2>
 <p id="message" role="status"></p>
 
 <form id="login">
@@ -30,8 +30,15 @@
 
 <div id="app" hidden>
   <select id="business" aria-label="Business"></select>
+  <span id="who"></span>
   <button type="button" id="logout">Sign out</button>
 
+  <section id="bookings">
+    <strong id="bookingsTitle">Bookings</strong>
+    <ul id="bookingList"></ul>
+  </section>
+
+  <div id="queue">
   <section>
     <button type="button" class="big" data-action="next">Next</button>
     <button type="button" data-action="absent">Absent</button>
@@ -43,6 +50,26 @@
     <input name="customerName" placeholder="Name" maxlength="100" required>
     <select name="serviceId" aria-label="Service" required></select>
     <button>Add</button>
+  </form>
+
+  </div>
+
+  <div id="ownerOnly">
+  <form id="mode">
+    <strong>How customers book</strong><br>
+    <select name="mode">
+      <option value="queue">Queue number (clinic, walk-ins)</option>
+      <option value="appointment">Appointment time (dentist, lawyer, realtor)</option>
+      <option value="job">Job request (plumber, electrician, mechanic)</option>
+    </select>
+    <button>Save</button>
+  </form>
+
+  <form id="staffForm">
+    <strong>Staff</strong><br>
+    <input name="identifier" placeholder="Staff member's verified email or +63 number" required>
+    <button>Add</button>
+    <ul id="staffList"></ul>
   </form>
 
   <form id="service">
@@ -60,6 +87,7 @@
     <input name="closes" type="time" value="17:00" required>
     <button>Save</button>
   </form>
+  </div>
 </div>
 
 <script>
@@ -94,19 +122,85 @@
   }
 
   const base = () => '/queue/businesses/' + encodeURIComponent($('business').value)
+  const biz = () => '/business/' + encodeURIComponent($('business').value)
+  let mine = []
+  const current = () => mine.find(b => b.id === $('business').value)
+
+  function item(text, className) {
+    const li = document.createElement('li')
+    li.className = className
+    li.textContent = text
+    return li
+  }
+
+  function action(label, work) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = label
+    button.addEventListener('click', () => run(async () => { $('message').textContent = ''; await work(); await refresh() }))
+    return button
+  }
 
   async function refresh() {
-    const { data } = await api(base() + '/today')
-    $('list').replaceChildren(...data.tickets.map(t => {
-      const li = document.createElement('li')
-      li.className = t.status
-      li.textContent = `#${t.number}  ${t.name} · ${t.service} · ${t.channel.replace('_', '-')} · ${t.status.replace('_', ' ')}`
+    const business = current()
+    if (!business) return
+    const isQueue = business.mode === 'queue'
+    $('queue').hidden = !isQueue
+    $('bookings').hidden = isQueue
+    $('ownerOnly').hidden = business.role !== 'owner'
+    $('who').textContent = business.role === 'owner' ? 'Owner' : 'Staff'
+
+    if (isQueue) {
+      const { data } = await api(base() + '/today')
+      $('list').replaceChildren(...data.tickets.map(t => item(
+        `#${t.number}  ${t.name} · ${t.service} · ${t.channel.replace('_', '-')} · ${t.status.replace('_', ' ')}`, t.status)))
+      const select = $('walkin').serviceId
+      const chosen = select.value
+      select.replaceChildren(...data.services.map(s => new Option(s.name, s.id)))
+      if (data.services.some(s => s.id === chosen)) select.value = chosen
+      return
+    }
+
+    $('bookingsTitle').textContent = business.mode === 'job' ? 'Job requests' : 'Appointments'
+    const { data } = await api(biz() + '/bookings')
+    $('bookingList').replaceChildren(...data.map(b => {
+      const li = item([b.startsAt, b.name, b.service, b.details, b.status].filter(Boolean).join(' · ') + ' ', b.status)
+      const decide = (name, note) => api(`${biz()}/bookings/${b.id}/${name}`, 'POST', { note })
+      if (b.status === 'requested') {
+        li.append(action('Confirm', async () => {
+          const note = b.kind === 'job' ? prompt('Schedule and price to tell the customer') : ''
+          if (note !== null) await decide('confirm', note)
+        }), action('Decline', () => decide('decline', '')))
+      }
+      if (b.status === 'confirmed') li.append(action('Done', () => decide('done', '')))
       return li
     }))
-    const select = $('walkin').serviceId
-    const chosen = select.value
-    select.replaceChildren(...data.services.map(s => new Option(s.name, s.id)))
-    if (data.services.some(s => s.id === chosen)) select.value = chosen
+    if (!data.length) $('bookingList').append(item('Nothing yet.', ''))
+  }
+
+  async function loadOwnerPanel() {
+    const business = current()
+    if (!business || business.role !== 'owner') return
+    $('mode').elements.mode.value = business.mode
+    const { data } = await api(biz() + '/staff')
+    $('staffList').replaceChildren(...data.map(member => {
+      const li = item(member.contact + ' ', '')
+      li.append(action('Remove', async () => {
+        await api(`${biz()}/staff/${member.accountId}`, 'DELETE')
+        await loadOwnerPanel()
+      }))
+      return li
+    }))
+  }
+
+  async function loadBusinesses() {
+    const chosen = $('business').value
+    mine = (await api('/business/mine')).data
+    if (!mine.length) throw new Error('This account has no approved business and is not staff of one.')
+    $('business').replaceChildren(...mine.map(b => new Option(b.name, b.id)))
+    if (mine.some(b => b.id === chosen)) $('business').value = chosen
+    await loadOwnerPanel()
+    await refresh()
   }
 
   function onSubmit(id, work) {
@@ -119,14 +213,23 @@
 
   onSubmit('login', async form => {
     token = (await api('/auth/login', 'POST', { identifier: form.identifier.value, password: form.password.value })).token
-    const { data } = await api('/ownership/mine')
-    const owned = data.filter(c => c.status === 'active' && c.entity_type === 'business')
-    if (!owned.length) throw new Error('No approved business on this account yet.')
-    $('business').replaceChildren(...owned.map(c => new Option(c.business_name || c.display_name, c.identity_id)))
     form.reset()
     form.hidden = true
     $('app').hidden = false
-    await refresh()
+    await loadBusinesses()
+  })
+
+  onSubmit('mode', async form => {
+    await api(biz() + '/mode', 'PUT', { mode: form.elements.mode.value })
+    $('message').textContent = 'Saved.'
+    await loadBusinesses()
+  })
+
+  onSubmit('staffForm', async form => {
+    await api(biz() + '/staff', 'POST', { identifier: form.identifier.value })
+    form.reset()
+    $('message').textContent = 'Staff added.'
+    await loadOwnerPanel()
   })
 
   onSubmit('walkin', async form => {
@@ -169,7 +272,7 @@
     }
   })))
 
-  $('business').addEventListener('change', () => run(refresh))
+  $('business').addEventListener('change', () => run(async () => { $('message').textContent = ''; await loadOwnerPanel(); await refresh() }))
   $('logout').addEventListener('click', () => run(async () => {
     await api('/auth/logout', 'POST').finally(() => location.reload())
   }))

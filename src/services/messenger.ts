@@ -33,6 +33,7 @@ const sessions: Sessions = new Map();
 
 export async function handleMessages(db: DatabaseSync, businessId: string, body: unknown, send: Send, now = new Date()) {
   for (const message of incomingMessages(body)) {
+    console.info("Messenger message received.");
     // Meta may deliver the same message again.
     if (seen.has(message.id)) continue;
     seen.add(message.id);
@@ -49,16 +50,19 @@ export async function handleMessages(db: DatabaseSync, businessId: string, body:
 }
 
 export async function sendPendingAlerts(db: DatabaseSync, send: Send, now = new Date()) {
-  const rows = db.prepare(
-    "SELECT id, contact, message FROM queue_notifications WHERE channel = 'messenger' AND sent_at IS NULL ORDER BY created_at LIMIT 20"
-  ).all() as unknown as Array<{ id: string; contact: string; message: string }>;
-  for (const row of rows) {
-    // Marked before sending so a failing alert is logged once and never repeats.
-    db.prepare("UPDATE queue_notifications SET sent_at = ? WHERE id = ?").run(now.toISOString(), row.id);
-    try {
-      await send(row.contact, row.message);
-    } catch (error) {
-      console.error("Messenger alert failed:", error);
+  const exists = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'booking_notifications'").get();
+  for (const table of exists ? ["queue_notifications", "booking_notifications"] : ["queue_notifications"]) {
+    const rows = db.prepare(
+      `SELECT id, contact, message FROM ${table} WHERE channel = 'messenger' AND sent_at IS NULL ORDER BY created_at LIMIT 20`
+    ).all() as unknown as Array<{ id: string; contact: string; message: string }>;
+    for (const row of rows) {
+      // Marked before sending so a failing alert is logged once and never repeats.
+      db.prepare(`UPDATE ${table} SET sent_at = ? WHERE id = ?`).run(now.toISOString(), row.id);
+      try {
+        await send(row.contact, row.message);
+      } catch (error) {
+        console.error("Messenger alert failed:", error);
+      }
     }
   }
 }

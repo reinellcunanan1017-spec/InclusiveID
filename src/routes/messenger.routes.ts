@@ -19,6 +19,7 @@ router.post("/", express.raw({ type: "application/json", limit: "100kb" }), (req
   const appSecret = process.env.MESSENGER_APP_SECRET ?? "";
   const pageToken = process.env.MESSENGER_PAGE_TOKEN;
   if (!Buffer.isBuffer(req.body) || !validSignature(req.body, req.get("x-hub-signature-256"), appSecret) || !pageToken) {
+    console.warn("Messenger call rejected: check MESSENGER_APP_SECRET and MESSENGER_PAGE_TOKEN.");
     res.sendStatus(403);
     return;
   }
