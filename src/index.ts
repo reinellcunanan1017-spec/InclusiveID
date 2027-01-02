@@ -10,10 +10,14 @@ import helmet from "helmet";
 import msmeRoutes from "./routes/msme.routes.js";
 import queueRoutes from "./routes/queue.routes.js";
 import chatRoutes from "./routes/chat.routes.js";
+import messengerRoutes, { startMessengerAlerts } from "./routes/messenger.routes.js";
 
 
 const app = express();
 const PORT = process.env.PORT || 3001;
+
+// Before express.json: the signature check needs the raw body.
+app.use("/webhooks/messenger", messengerRoutes);
 
 app.use(express.json({ limit: "100kb" }));
 app.use(helmet());
@@ -68,5 +72,6 @@ if (process.env.NODE_ENV === "development") {
 }
 
 app.listen(PORT, () => {
+  startMessengerAlerts();
   console.log(`Identity and Trust API running on port ${PORT}`);
 });

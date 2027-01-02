@@ -40,7 +40,8 @@ export function reply(
   businessId: string,
   sessionId: string,
   input: string,
-  now = new Date()
+  now = new Date(),
+  who: { channel: "web" | "messenger"; contact: string } = { channel: "web", contact: `chat:${sessionId}` }
 ): string {
   const text = input.trim();
   const session = sessions.get(sessionId) ?? { step: "menu" as const };
@@ -99,8 +100,8 @@ export function reply(
     const ticket = issueTicket(db, businessId, {
       serviceId: session.serviceId ?? "",
       customerName: session.name ?? "",
-      channel: "web",
-      contact: `chat:${sessionId}`,
+      channel: who.channel,
+      contact: who.contact,
       notifyAhead: Number(text)
     }, now);
     session.token = ticket.token;
