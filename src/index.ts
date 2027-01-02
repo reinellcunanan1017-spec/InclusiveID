@@ -9,6 +9,7 @@ import { authenticate } from "./middleware/auth.middleware.js";
 import helmet from "helmet";
 import msmeRoutes from "./routes/msme.routes.js";
 import queueRoutes from "./routes/queue.routes.js";
+import chatRoutes from "./routes/chat.routes.js";
 
 
 const app = express();
@@ -60,6 +61,11 @@ app.use("/api/msme", msmeRoutes);
 
 // Services, hours and queue
 app.use("/api/queue", queueRoutes);
+
+// Local test chat
+if (process.env.NODE_ENV === "development") {
+  app.use("/api/chat", chatRoutes);
+}
 
 app.listen(PORT, () => {
   console.log(`Identity and Trust API running on port ${PORT}`);

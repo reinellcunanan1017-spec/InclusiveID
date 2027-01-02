@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="fil">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Queue chat test</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 420px; margin: 0 auto; padding: 16px; background: #f4f6f5; color: #17211c; }
+  #log { height: 60vh; overflow-y: auto; background: #fff; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .msg { padding: 8px 12px; border-radius: 12px; white-space: pre-wrap; max-width: 85%; }
+  .bot { background: #e8efeb; align-self: flex-start; }
+  .me { background: #17634a; color: #fff; align-self: flex-end; }
+  .alert { background: #fff1c2; align-self: center; font-weight: 600; }
+  form { display: flex; gap: 8px; margin: 12px 0; }
+  input { flex: 1; padding: 10px; border: 1px solid #bbc6c0; border-radius: 8px; }
+  button { padding: 10px 14px; border: 0; border-radius: 8px; background: #17634a; color: #fff; }
+  fieldset { border: 1px dashed #9aa8a0; border-radius: 8px; }
+</style>
+</head>
+<body>
+<h2>Demo Clinic</h2>
+<div id="log" aria-live="polite"></div>
+<form id="form">
+  <input id="text" autocomplete="off" placeholder="Type a reply" aria-label="Message">
+  <button>Send</button>
+</form>
+<fieldset>
+  <legend>Secretary (testing only)</legend>
+  <button type="button" data-action="next">Next</button>
+  <button type="button" data-action="absent">Absent</button>
+  <span id="staff"></span>
+</fieldset>
+<script>
+  // A new tab is a new patient.
+  let id = sessionStorage.getItem('chatId')
+  if (!id) { id = crypto.randomUUID(); sessionStorage.setItem('chatId', id) }
+  const log = document.getElementById('log')
+  const input = document.getElementById('text')
+
+  function show(message, kind) {
+    const div = document.createElement('div')
+    div.className = 'msg ' + kind
+    div.textContent = message
+    log.append(div)
+    log.scrollTop = log.scrollHeight
+  }
+
+  async function send(text) {
+    try {
+      const res = await fetch('/api/chat/message', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: id, text })
+      })
+      const data = await res.json()
+      show(data.reply || data.error, 'bot')
+    } catch {
+      show('Cannot reach the server. Is it running on port 3001?', 'bot')
+    }
+  }
+
+  document.getElementById('form').addEventListener('submit', event => {
+    event.preventDefault()
+    const text = input.value.trim()
+    if (!text) return
+    input.value = ''
+    show(text, 'me')
+    send(text)
+  })
+
+  document.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', async () => {
+    const res = await fetch('/api/chat/staff/' + button.dataset.action, { method: 'POST' })
+    document.getElementById('staff').textContent = (await res.json()).message
+  }))
+
+  setInterval(async () => {
+    try {
+      const data = await (await fetch('/api/chat/alerts/' + id)).json()
+      data.alerts.forEach(message => show(message, 'alert'))
+    } catch { /* the server may be restarting */ }
+  }, 2000)
+
+  send('hi')
+</script>
+</body>
+</html>

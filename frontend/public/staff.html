@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Queue staff screen</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 0 auto; padding: 16px; background: #f4f6f5; color: #17211c; }
+  section, form { background: #fff; border-radius: 12px; padding: 12px; margin-bottom: 12px; }
+  input, select { padding: 10px; border: 1px solid #bbc6c0; border-radius: 8px; margin: 4px 4px 4px 0; }
+  button { padding: 10px 14px; border: 0; border-radius: 8px; background: #17634a; color: #fff; margin: 4px 4px 4px 0; }
+  .big { font-size: 1.2rem; padding: 14px 28px; }
+  ul { list-style: none; padding: 0; }
+  li { padding: 10px; border-bottom: 1px solid #e3e9e6; }
+  li.serving { background: #fff1c2; font-weight: 600; }
+  li.done, li.cancelled, li.no_show { color: #8a948f; }
+  #message { min-height: 1.4em; font-weight: 600; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<h2>Staff screen</h2>
+<p id="message" role="status"></p>
+
+<form id="login">
+  <input name="identifier" type="email" placeholder="Email" autocomplete="username" required>
+  <input name="password" type="password" placeholder="Password" autocomplete="current-password" required>
+  <button>Sign in</button>
+</form>
+
+<div id="app" hidden>
+  <select id="business" aria-label="Business"></select>
+  <button type="button" id="logout">Sign out</button>
+
+  <section>
+    <button type="button" class="big" data-action="next">Next</button>
+    <button type="button" data-action="absent">Absent</button>
+    <ul id="list"></ul>
+  </section>
+
+  <form id="walkin">
+    <strong>Add walk-in</strong><br>
+    <input name="customerName" placeholder="Name" maxlength="100" required>
+    <select name="serviceId" aria-label="Service" required></select>
+    <button>Add</button>
+  </form>
+
+  <form id="service">
+    <strong>Add service</strong><br>
+    <input name="name" placeholder="Service name" maxlength="100" required>
+    <input name="durationMinutes" type="number" min="1" max="480" placeholder="Minutes" required>
+    <input name="price" type="number" min="0" step="0.01" placeholder="Price (PHP)">
+    <button>Save</button>
+  </form>
+
+  <form id="hours">
+    <strong>Opening hours</strong> (replaces the current hours)<br>
+    <span id="days"></span><br>
+    <input name="opens" type="time" value="08:00" required>
+    <input name="closes" type="time" value="17:00" required>
+    <button>Save</button>
+  </form>
+</div>
+
+<script>
+  const $ = id => document.getElementById(id)
+  let token = ''
+
+  const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+  names.forEach((name, i) => {
+    const label = document.createElement('label')
+    const box = document.createElement('input')
+    box.type = 'checkbox'
+    box.value = i
+    box.checked = i > 0
+    label.append(box, name + ' ')
+    $('days').append(label)
+  })
+
+  async function api(path, method = 'GET', body) {
+    const res = await fetch('/api' + path, {
+      method,
+      headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }) },
+      body: body && JSON.stringify(body)
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(data.error || 'Request failed.')
+    return data
+  }
+
+  // Shows errors instead of failing silently.
+  async function run(work) {
+    try { await work() } catch (error) { $('message').textContent = error.message }
+  }
+
+  const base = () => '/queue/businesses/' + encodeURIComponent($('business').value)
+
+  async function refresh() {
+    const { data } = await api(base() + '/today')
+    $('list').replaceChildren(...data.tickets.map(t => {
+      const li = document.createElement('li')
+      li.className = t.status
+      li.textContent = `#${t.number}  ${t.name} · ${t.service} · ${t.channel.replace('_', '-')} · ${t.status.replace('_', ' ')}`
+      return li
+    }))
+    const select = $('walkin').serviceId
+    const chosen = select.value
+    select.replaceChildren(...data.services.map(s => new Option(s.name, s.id)))
+    if (data.services.some(s => s.id === chosen)) select.value = chosen
+  }
+
+  function onSubmit(id, work) {
+    $(id).addEventListener('submit', event => {
+      event.preventDefault()
+      $('message').textContent = ''
+      run(() => work(event.target))
+    })
+  }
+
+  onSubmit('login', async form => {
+    token = (await api('/auth/login', 'POST', { identifier: form.identifier.value, password: form.password.value })).token
+    const { data } = await api('/ownership/mine')
+    const owned = data.filter(c => c.status === 'active' && c.entity_type === 'business')
+    if (!owned.length) throw new Error('No approved business on this account yet.')
+    $('business').replaceChildren(...owned.map(c => new Option(c.business_name || c.display_name, c.identity_id)))
+    form.reset()
+    form.hidden = true
+    $('app').hidden = false
+    await refresh()
+  })
+
+  onSubmit('walkin', async form => {
+    const { data } = await api(base() + '/tickets', 'POST',
+      { customerName: form.customerName.value, serviceId: form.serviceId.value })
+    form.customerName.value = ''
+    $('message').textContent = 'Queue number ' + data.number
+    await refresh()
+  })
+
+  onSubmit('service', async form => {
+    const price = form.price.value
+    await api(base() + '/services', 'POST', {
+      name: form.elements.name.value,
+      durationMinutes: Number(form.durationMinutes.value),
+      priceCentavos: price === '' ? null : Math.round(Number(price) * 100)
+    })
+    form.reset()
+    $('message').textContent = 'Service saved.'
+    await refresh()
+  })
+
+  onSubmit('hours', async form => {
+    const days = [...$('days').querySelectorAll('input:checked')]
+      .map(box => ({ weekday: Number(box.value), opens: form.opens.value, closes: form.closes.value }))
+    await api(base() + '/hours', 'PUT', { days })
+    $('message').textContent = 'Hours saved.'
+  })
+
+  document.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', () => run(async () => {
+    button.disabled = true
+    try {
+      const { data } = await api(base() + '/' + button.dataset.action, 'POST', {})
+      $('message').textContent = button.dataset.action === 'next'
+        ? (data.serving === null ? 'No one is waiting.' : 'Now serving number ' + data.serving)
+        : `Number ${data.number}: ${data.status.replace('_', ' ')}`
+      await refresh()
+    } finally {
+      button.disabled = false
+    }
+  })))
+
+  $('business').addEventListener('change', () => run(refresh))
+  $('logout').addEventListener('click', () => run(async () => {
+    await api('/auth/logout', 'POST').finally(() => location.reload())
+  }))
+  setInterval(() => { if (token) run(refresh) }, 3000)
+</script>
+</body>
+</html>

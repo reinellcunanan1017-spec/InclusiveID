@@ -4,7 +4,7 @@ import { db } from "../data/database.js";
 import { authenticate } from "../middleware/auth.middleware.js";
 import {
   QueueError, addService, setHours, issueTicket, callNext, markAbsent,
-  ticketStatus, setNotifyAhead, cancelTicket
+  ticketStatus, setNotifyAhead, cancelTicket, todayQueue
 } from "../services/queue.js";
 
 const router = Router();
@@ -44,6 +44,8 @@ const token = (req: Request) => String(req.params.token);
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
 // Owner / staff
+router.get("/businesses/:businessId/today", owner, handle(req => todayQueue(db, businessId(req))));
+
 router.put("/businesses/:businessId/hours", owner, handle(req =>
   setHours(db, businessId(req), Array.isArray(req.body?.days) ? req.body.days : [])));
 

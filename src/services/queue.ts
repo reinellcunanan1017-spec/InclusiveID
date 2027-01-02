@@ -265,3 +265,18 @@ export function cancelTicket(db: DatabaseSync, token: string, now = new Date()) 
   });
   return { status: "cancelled" };
 }
+
+// Staff view for one business: today's tickets with names, plus its services.
+export function todayQueue(db: DatabaseSync, identityId: string, now = new Date()) {
+  const { date } = localTime(now);
+  const tickets = db.prepare(
+    `SELECT t.number, t.customer_name AS name, t.channel, t.status, s.name AS service
+     FROM queue_tickets t JOIN business_services s ON s.id = t.service_id
+     WHERE t.identity_id = ? AND t.service_date = ?
+     ORDER BY CASE t.status WHEN 'serving' THEN 0 WHEN 'waiting' THEN 1 ELSE 2 END, t.position, t.number`
+  ).all(identityId, date);
+  const services = db.prepare(
+    "SELECT id, name FROM business_services WHERE identity_id = ? ORDER BY created_at, name"
+  ).all(identityId);
+  return { date, tickets, services };
+}
